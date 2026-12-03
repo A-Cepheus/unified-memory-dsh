@@ -11,14 +11,13 @@ import {
   getClaudeConfigDir,
   getCodexHome,
   loadPluginConfig,
-  normalizeLocalePreference,
-  resolveLocale,
-  resolvePluginDataDir,
   savePluginConfig,
   type LocalePreference,
   type ResolvedLocale,
   type UnifiedMemoryConfig,
 } from '../core/index.js';
+import { resolveDshDataDir } from './constants.js';
+import { normalizeLocalePreference, resolveLocale } from './i18n/index.js';
 import type {
   LiveSessionContextSnapshot,
   LiveSessionSummary,
@@ -130,7 +129,7 @@ export function createHostRuntime(
   const explicitDataDir =
     rawConfig?.dataDir?.trim() ||
     (envOverride ? undefined : dshHomePath('storages', 'unified-memory'));
-  const dataDir = resolvePluginDataDir(env, explicitDataDir);
+  const dataDir = resolveDshDataDir(env, explicitDataDir);
   const claudeConfigDir = getClaudeConfigDir(env);
   const codexHome = getCodexHome(env);
   const liveSessions = new Map<string, LiveSessionContextSnapshot>();

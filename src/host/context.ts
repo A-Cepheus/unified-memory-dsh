@@ -11,13 +11,10 @@ import type {
   ToolExecutionToken,
 } from '@deepseek-ai/dsh-tools';
 import {
-  DEFAULT_HOST_NAME,
-  DEFAULT_NATIVE_RULE_FILENAMES,
   appendDiagnosticEvent,
   createEmptySessionState,
   findSubdirectoryClaudeMdsWithDiagnostics,
   gcStaleSessions,
-  getMessages,
   loadClaudeRulesForWorkspaces,
   loadConditionalRuleContentWithDiagnostics,
   loadSessionState,
@@ -35,6 +32,8 @@ import {
   type SessionState,
   type UnifiedMemoryConfig,
 } from '../core/index.js';
+import { DSH_HOST_PROFILE } from './constants.js';
+import { getMessages } from './i18n/index.js';
 import type {
   LiveSessionConditionalRuleItem,
   LiveSessionContextSnapshot,
@@ -294,8 +293,7 @@ function buildBaselineInjection(
     claudeConfigDir: runtime.claudeConfigDir,
     homeDir: runtime.homeDir,
     deduplicateNativeAgentsMd: config.deduplicateNativeAgentsMd,
-    nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-    hostName: DEFAULT_HOST_NAME,
+    ...DSH_HOST_PROFILE,
     alreadyLoadedPaths: hostLoadedPaths,
     trustClaudeCodeExternalApprovals: config.trustClaudeCodeExternalApprovals,
     externalRuleTrust: config.externalRuleTrust,
@@ -832,8 +830,7 @@ export function registerContextLifecycle(ctx: Context, runtime: HostRuntime): vo
             claudeConfigDir: runtime.claudeConfigDir,
             homeDir: runtime.homeDir,
             deduplicateNativeAgentsMd: config.deduplicateNativeAgentsMd,
-            nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-            hostName: DEFAULT_HOST_NAME,
+            ...DSH_HOST_PROFILE,
             alreadyLoadedPaths: hostInfo.paths,
             trustClaudeCodeExternalApprovals: config.trustClaudeCodeExternalApprovals,
             externalRuleTrust: config.externalRuleTrust,
@@ -915,8 +912,7 @@ export function registerContextLifecycle(ctx: Context, runtime: HostRuntime): vo
           claudeConfigDir: runtime.claudeConfigDir,
           homeDir: runtime.homeDir,
           deduplicateNativeAgentsMd: config.deduplicateNativeAgentsMd,
-          nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-          hostName: DEFAULT_HOST_NAME,
+          ...DSH_HOST_PROFILE,
           alreadyLoadedPaths: hostInfo.paths,
           trustClaudeCodeExternalApprovals: config.trustClaudeCodeExternalApprovals,
           externalRuleTrust: config.externalRuleTrust,

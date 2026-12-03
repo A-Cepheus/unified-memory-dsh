@@ -7,7 +7,7 @@ import {
   normalizeLocalePreference,
   resolveLocale,
   type ResolvedLocale,
-} from '../src/core/index.js';
+} from '../src/host/i18n/index.js';
 
 describe('i18n locale normalization & precedence chain', () => {
   it('normalizes BCP-47 and POSIX locale tags to canonical DSH zh | en', () => {

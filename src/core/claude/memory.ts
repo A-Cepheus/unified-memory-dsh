@@ -1,11 +1,15 @@
+// GENERATED FROM unified-memory-core — DO NOT EDIT DIRECTLY.
+// Source: unified-memory-core/src/claude/memory.ts
+// Run `npm run sync` in unified-memory-core to update.
+
 import fs from 'node:fs';
 import path from 'node:path';
-import { getMessages, type ResolvedLocale } from '../i18n/index.js';
 import {
   CLAUDE_MEMORY_TYPES,
   type ClaudeMemoryIndex,
   type ClaudeMemoryTopic,
   type ClaudeMemoryType,
+  type MemoryIndexWarning,
 } from '../types.js';
 import {
   extractTopicMetadata,
@@ -377,13 +381,22 @@ export interface SaveTopicMemoryInput {
   type: ClaudeMemoryType;
   body: string;
   originSessionId?: string;
-  locale?: ResolvedLocale;
+  /** Optional host-supplied formatter for MEMORY.md budget warnings (defaults to English). */
+  formatWarning?: (warning: MemoryIndexWarning) => string;
 }
 
 export interface SaveTopicMemoryResult {
   topic: ClaudeMemoryTopic;
   index: ClaudeMemoryIndex;
   warnings: string[];
+  warningItems: MemoryIndexWarning[];
+}
+
+export function formatDefaultMemoryIndexWarning(warning: MemoryIndexWarning): string {
+  if (warning.code === 'index_exceeded') {
+    return `MEMORY.md exceeds Claude Code's 200-line / 25 KB startup limit (${warning.totalLines} lines, ${warning.totalKb} KB). Consider running memory consolidation.`;
+  }
+  return `MEMORY.md is approaching the 200-line / 25 KB startup limit (${warning.totalLines}/${warning.maxLines} lines, ${warning.totalKb}/25 KB).`;
 }
 
 export function saveTopicMemory(
@@ -396,7 +409,7 @@ export function saveTopicMemory(
     );
   }
   const filename = sanitizeTopicFilename(input.filename || input.name);
-  const msg = getMessages(input.locale ?? 'en');
+  const formatter = input.formatWarning ?? formatDefaultMemoryIndexWarning;
 
   return withFileLock(memoryDir, () => {
     const filePath = assertInsideMemoryDir(memoryDir, filename);
@@ -438,15 +451,30 @@ export function saveTopicMemory(
 
     const topic = readTopicMemory(memoryDir, filename)!;
     const index = readMemoryIndex(memoryDir);
-    const warnings: string[] = [];
+    const warningItems: MemoryIndexWarning[] = [];
     const totalKb = (index.totalBytes / 1024).toFixed(1);
     if (index.truncated) {
-      warnings.push(msg.memoryIndexExceededWarning(index.totalLines, totalKb));
+      warningItems.push({
+        code: 'index_exceeded',
+        totalLines: index.totalLines,
+        maxLines: index.maxLines,
+        totalBytes: index.totalBytes,
+        maxBytes: index.maxBytes,
+        totalKb,
+      });
     } else if (index.totalLines >= 175 || index.totalBytes >= 22 * 1024) {
-      warnings.push(msg.memoryIndexApproachingWarning(index.totalLines, totalKb));
+      warningItems.push({
+        code: 'index_approaching',
+        totalLines: index.totalLines,
+        maxLines: index.maxLines,
+        totalBytes: index.totalBytes,
+        maxBytes: index.maxBytes,
+        totalKb,
+      });
     }
 
-    return { topic, index, warnings };
+    const warnings = warningItems.map((item) => formatter(item));
+    return { topic, index, warnings, warningItems };
   });
 }
 

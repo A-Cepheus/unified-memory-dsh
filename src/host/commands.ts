@@ -1,10 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { CommandInvocation, CommandResult } from '@deepseek-ai/dsh-commands';
 import {
-  DEFAULT_HOST_NAME,
-  DEFAULT_NATIVE_RULE_FILENAMES,
   getCodexMemoryStatus,
-  getMessages,
   getWorkspaceExternalTrust,
   listTopicMemories,
   loadClaudeRulesForWorkspaces,
@@ -12,6 +9,8 @@ import {
   resolveClaudeProject,
   updateWorkspaceExternalTrust,
 } from '../core/index.js';
+import { DSH_HOST_PROFILE } from './constants.js';
+import { getMessages } from './i18n/index.js';
 import type { HostRuntime } from './runtime.js';
 
 function tokenizeCommandInput(raw: string): string[] {
@@ -117,8 +116,7 @@ async function handleMemoryCommand(
       claudeConfigDir: runtime.claudeConfigDir,
       homeDir: runtime.homeDir,
       deduplicateNativeAgentsMd: cfg.deduplicateNativeAgentsMd,
-      nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-      hostName: DEFAULT_HOST_NAME,
+      ...DSH_HOST_PROFILE,
       alreadyLoadedPaths: hostSet,
       trustClaudeCodeExternalApprovals: cfg.trustClaudeCodeExternalApprovals,
       externalRuleTrust: cfg.externalRuleTrust,
@@ -202,8 +200,7 @@ async function handleMemoryCommand(
       claudeConfigDir: runtime.claudeConfigDir,
       homeDir: runtime.homeDir,
       deduplicateNativeAgentsMd: cfg.deduplicateNativeAgentsMd,
-      nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-      hostName: DEFAULT_HOST_NAME,
+      ...DSH_HOST_PROFILE,
       trustClaudeCodeExternalApprovals: cfg.trustClaudeCodeExternalApprovals,
       externalRuleTrust: cfg.externalRuleTrust,
     });

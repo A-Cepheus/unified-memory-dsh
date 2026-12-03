@@ -1,3 +1,7 @@
+// GENERATED FROM unified-memory-core — DO NOT EDIT DIRECTLY.
+// Source: unified-memory-core/src/codex/memory.ts
+// Run `npm run sync` in unified-memory-core to update.
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -698,6 +702,7 @@ export function searchCodexMemories(
     if (status.v1.exists) gens.push('v1');
   } else {
     if (status.activeGeneration !== 'none') gens.push(status.activeGeneration);
+    // If active is v2 (which has no MEMORY.md handbook), also search v1 handbook/skills if present
     if (status.activeGeneration === 'v2' && status.v1.exists) {
       gens.push('v1');
     }
@@ -711,6 +716,7 @@ export function searchCodexMemories(
     const files = listCodexFiles(gen, codexHome);
 
     for (const file of files) {
+      // Avoid duplicating identical rollout filenames across v2 and v1
       if (file.category === 'rollout' && seenRelPaths.has(file.relativePath)) continue;
       seenRelPaths.add(file.relativePath);
 
@@ -724,6 +730,7 @@ export function searchCodexMemories(
       }
 
       if (file.category === 'handbook') {
+        // Chunk large v1 MEMORY.md by Markdown headings so snippets stay focused
         const sections = text.split(/(?=^#{1,3}\s+)/m);
         for (const sec of sections) {
           const headingMatch = /^(#{1,3}\s+.+)$/m.exec(sec);

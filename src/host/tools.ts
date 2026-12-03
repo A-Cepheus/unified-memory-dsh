@@ -3,11 +3,8 @@ import type { Context } from '@deepseek-ai/cordis';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
 import {
-  DEFAULT_HOST_NAME,
-  DEFAULT_NATIVE_RULE_FILENAMES,
   deleteTopicMemory,
   getCodexMemoryStatus,
-  getMessages,
   listTopicMemories,
   loadClaudeRulesForWorkspaces,
   readCodexMemoryFile,
@@ -19,6 +16,11 @@ import {
   searchCodexMemories,
   type ClaudeMemoryType,
 } from '../core/index.js';
+import {
+  DSH_HOST_PROFILE,
+  formatDshMemoryWarning,
+} from './constants.js';
+import { getMessages } from './i18n/index.js';
 import type { HostRuntime } from './runtime.js';
 
 async function resolveWorkspaceArg(
@@ -286,7 +288,7 @@ export function registerHostTools(ctx: Context, runtime: HostRuntime): void {
           type: args.type as ClaudeMemoryType,
           body: args.body,
           originSessionId,
-          locale,
+          formatWarning: (w) => formatDshMemoryWarning(w, locale),
         });
         return {
           saved: true,
@@ -382,8 +384,7 @@ export function registerHostTools(ctx: Context, runtime: HostRuntime): void {
           claudeConfigDir: runtime.claudeConfigDir,
           homeDir: runtime.homeDir,
           deduplicateNativeAgentsMd: cfg.deduplicateNativeAgentsMd,
-          nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-          hostName: DEFAULT_HOST_NAME,
+          ...DSH_HOST_PROFILE,
           alreadyLoadedPaths: hostLoadedSet,
           trustClaudeCodeExternalApprovals: cfg.trustClaudeCodeExternalApprovals,
           externalRuleTrust: cfg.externalRuleTrust,

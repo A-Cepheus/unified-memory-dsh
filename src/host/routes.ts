@@ -4,19 +4,15 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { ConnectionFetchMethod } from '@deepseek-ai/dsh-client-connection';
 import {
   CLAUDE_MEMORY_TYPES,
-  DEFAULT_HOST_NAME,
-  DEFAULT_NATIVE_RULE_FILENAMES,
   clearDiagnosticEvents,
   deleteTopicMemory,
   discoverAllClaudeProjects,
   getCodexMemoryStatus,
-  getMessages,
   getWorkspaceExternalTrust,
   listCodexFiles,
   listRecentSessions,
   listTopicMemories,
   loadClaudeRulesForWorkspaces,
-  normalizeLocalePreference,
   readClaudeSettings,
   readCodexMemoryFile,
   readCodexSummary,
@@ -30,6 +26,11 @@ import {
   writeMemoryIndexRaw,
   type ClaudeMemoryType,
 } from '../core/index.js';
+import {
+  DSH_HOST_PROFILE,
+  formatDshMemoryWarning,
+} from './constants.js';
+import { getMessages, normalizeLocalePreference } from './i18n/index.js';
 import {
   API_PATHS,
   PLUGIN_VERSION,
@@ -301,7 +302,7 @@ export function registerHttpRoutes(ctx: Context, runtime: HostRuntime): void {
         type: body.type,
         body: body.body,
         originSessionId: body.originSessionId,
-        locale,
+        formatWarning: (w) => formatDshMemoryWarning(w, locale),
       });
       const payload: ClaudeSaveResponse = {
         slug: target.slug,
@@ -486,8 +487,7 @@ export function registerHttpRoutes(ctx: Context, runtime: HostRuntime): void {
         claudeConfigDir: runtime.claudeConfigDir,
         homeDir: runtime.homeDir,
         deduplicateNativeAgentsMd: cfg.deduplicateNativeAgentsMd,
-        nativeRuleFilenames: DEFAULT_NATIVE_RULE_FILENAMES,
-        hostName: DEFAULT_HOST_NAME,
+        ...DSH_HOST_PROFILE,
         alreadyLoadedPaths: hostLoadedSet,
         trustClaudeCodeExternalApprovals: cfg.trustClaudeCodeExternalApprovals,
         externalRuleTrust: cfg.externalRuleTrust,

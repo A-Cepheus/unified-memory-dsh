@@ -1,6 +1,19 @@
-import type { LocalePreference, ResolvedLocale } from './i18n/messages.js';
+// GENERATED FROM unified-memory-core — DO NOT EDIT DIRECTLY.
+// Source: unified-memory-core/src/types.ts
+// Run `npm run sync` in unified-memory-core to update.
 
-export type { LocalePreference, ResolvedLocale };
+export type ResolvedLocale = 'zh' | 'en';
+
+export type LocalePreference = 'auto' | 'zh' | 'en';
+
+export interface MemoryIndexWarning {
+  code: 'index_exceeded' | 'index_approaching';
+  totalLines: number;
+  maxLines: number;
+  totalBytes: number;
+  maxBytes: number;
+  totalKb: string;
+}
 
 export type ClaudeMemoryType = 'user' | 'feedback' | 'project' | 'reference';
 
@@ -141,7 +154,7 @@ export interface ClaudeRuleEntry {
   paths: string[] | null;
   isConditional: boolean;
   content: string;
-  /** True when the raw body of this file was already injected by the host (e.g. `dsh-agent-instructions`). */
+  /** True when the raw body of this file was already injected by the host's native instruction loader. */
   dedupedByHost: boolean;
   /** Expanded `@import` blocks only (HTML comments stripped), used when `dedupedByHost` is true. */
   importedOnlyContent: string;
@@ -258,6 +271,7 @@ export interface DiagnosticEvent {
   toolName?: string;
   triggeredBy?: string;
   compactionReload?: boolean;
+  hotReload?: boolean;
   error?: string;
 }
 

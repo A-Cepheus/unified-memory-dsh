@@ -1,86 +1,93 @@
+// GENERATED FROM unified-memory-core — DO NOT EDIT DIRECTLY.
+// Source: unified-memory-core/src/session/state.ts
+// Run `npm run sync` in unified-memory-core to update.
+
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { normalizeLocalePreference } from '../i18n/index.js';
 import {
   DEFAULT_CONFIG,
   type DiagnosticEvent,
+  type LocalePreference,
   type SessionState,
   type UnifiedMemoryConfig,
   type WorkspaceExternalTrustConfig,
 } from '../types.js';
 import { atomicWriteFile } from '../claude/memory.js';
 import { canonicalizeFsPath, expandHome } from '../claude/paths.js';
+import { getWorkspaceExternalTrust, sanitizeExternalRuleTrust } from '../claude/trust.js';
+
+export { getWorkspaceExternalTrust };
 
 const MAX_DIAGNOSTIC_LINES = 300;
 const STALE_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_DATA_DIR_ENV_VARS: readonly string[] = [
+  'UNIFIED_MEMORY_DATA_DIR',
+  'PLUGIN_DATA',
+] as const;
+
+function normalizeConfigLocalePreference(raw: unknown): LocalePreference {
+  if (typeof raw !== 'string') return 'auto';
+  const cleaned = raw.trim().split('.')[0]?.split('@')[0]?.trim().toLowerCase() ?? '';
+  if (!cleaned || cleaned === 'auto') return 'auto';
+  if (cleaned === 'zh' || cleaned.startsWith('zh-') || cleaned.startsWith('zh_')) return 'zh';
+  if (cleaned === 'en' || cleaned.startsWith('en-') || cleaned.startsWith('en_')) return 'en';
+  return 'auto';
+}
+
+export interface ResolvePluginDataDirOptions {
+  /** Highest-priority explicit data directory (e.g. from host config or host storage helper). */
+  explicitDataDir?: string;
+  /** Ordered env var names checked when `explicitDataDir` is unset. Defaults to `['UNIFIED_MEMORY_DATA_DIR', 'PLUGIN_DATA']`. */
+  envVars?: readonly string[];
+  /** Host-specific default directory when neither explicit path nor env var is set. */
+  defaultDir?: string;
+  /** Fallback directory name under `os.tmpdir()` if preferred dir is unwritable. Defaults to `'unified-memory'`. */
+  fallbackDirName?: string;
+}
 
 /**
  * Resolves the persistent plugin data directory for `config.json`, `sessions/`,
  * and `diagnostics.jsonl`.
  * Precedence:
- * 1. Explicit `explicitDataDir` argument (e.g. `dshHomePath('storages', 'unified-memory')`)
- * 2. `UNIFIED_MEMORY_DATA_DIR` env override
- * 3. `PLUGIN_DATA` env override (test compatibility)
- * 4. `$DSH_HOME/storages/unified-memory` (default `~/.dsh/storages/unified-memory`)
- * 5. Fallback `os.tmpdir()/unified-memory-dsh` if home dir is unwritable
+ * 1. Explicit `explicitDataDir` argument
+ * 2. First non-empty env var in `envVars` (defaults to `UNIFIED_MEMORY_DATA_DIR`, then `PLUGIN_DATA`)
+ * 3. `defaultDir` (defaults to `~/.unified-memory`)
+ * 4. Fallback `os.tmpdir()/<fallbackDirName>` if preferred dir is unwritable
  */
 export function resolvePluginDataDir(
   env: NodeJS.ProcessEnv = process.env,
-  explicitDataDir?: string,
+  options?: string | ResolvePluginDataDirOptions,
 ): string {
-  const dshHome = env.DSH_HOME?.trim()
-    ? expandHome(env.DSH_HOME.trim())
-    : path.join(os.homedir(), '.dsh');
+  const opts: ResolvePluginDataDirOptions =
+    typeof options === 'string' ? { explicitDataDir: options } : (options ?? {});
+  const envVars = opts.envVars ?? DEFAULT_DATA_DIR_ENV_VARS;
+
+  let envDir = '';
+  for (const key of envVars) {
+    const raw = env[key]?.trim();
+    if (raw) {
+      envDir = expandHome(raw);
+      break;
+    }
+  }
 
   const preferred =
-    explicitDataDir?.trim() ||
-    (env.UNIFIED_MEMORY_DATA_DIR?.trim() ? expandHome(env.UNIFIED_MEMORY_DATA_DIR.trim()) : '') ||
-    (env.PLUGIN_DATA?.trim() ? expandHome(env.PLUGIN_DATA.trim()) : '') ||
-    path.join(dshHome, 'storages', 'unified-memory');
+    (opts.explicitDataDir?.trim() ? expandHome(opts.explicitDataDir.trim()) : '') ||
+    envDir ||
+    (opts.defaultDir?.trim()
+      ? expandHome(opts.defaultDir.trim())
+      : path.join(os.homedir(), '.unified-memory'));
 
   try {
     fs.mkdirSync(preferred, { recursive: true });
     return preferred;
   } catch {
-    const fallback = path.join(os.tmpdir(), 'unified-memory-dsh');
+    const fallbackName = opts.fallbackDirName?.trim() || 'unified-memory';
+    const fallback = path.join(os.tmpdir(), fallbackName);
     fs.mkdirSync(fallback, { recursive: true });
     return fallback;
   }
-}
-
-function sanitizePathArray(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of input) {
-    if (typeof item !== 'string' || !item.trim()) continue;
-    const cleaned = item.trim();
-    if (!seen.has(cleaned)) {
-      seen.add(cleaned);
-      out.push(cleaned);
-    }
-  }
-  return out;
-}
-
-function sanitizeExternalRuleTrust(
-  input: unknown,
-): Record<string, WorkspaceExternalTrustConfig> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
-  const result: Record<string, WorkspaceExternalTrustConfig> = {};
-  for (const [rawKey, rawVal] of Object.entries(input as Record<string, unknown>)) {
-    if (!rawKey.trim() || !rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) {
-      continue;
-    }
-    const rec = rawVal as Record<string, unknown>;
-    const allowPaths = sanitizePathArray(rec.allowPaths);
-    const denyPaths = sanitizePathArray(rec.denyPaths);
-    if (allowPaths.length > 0 || denyPaths.length > 0) {
-      result[rawKey.trim()] = { allowPaths, denyPaths };
-    }
-  }
-  return result;
 }
 
 export function loadPluginConfig(dataDir: string = resolvePluginDataDir()): UnifiedMemoryConfig {
@@ -91,7 +98,7 @@ export function loadPluginConfig(dataDir: string = resolvePluginDataDir()): Unif
   try {
     const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Partial<UnifiedMemoryConfig>;
     return {
-      locale: normalizeLocalePreference(raw.locale),
+      locale: normalizeConfigLocalePreference(raw.locale),
       injectCodexSummaryOnStart:
         typeof raw.injectCodexSummaryOnStart === 'boolean'
           ? raw.injectCodexSummaryOnStart
@@ -132,7 +139,7 @@ export function savePluginConfig(
     ...current,
     ...patch,
     locale:
-      patch.locale !== undefined ? normalizeLocalePreference(patch.locale) : current.locale,
+      patch.locale !== undefined ? normalizeConfigLocalePreference(patch.locale) : current.locale,
     externalRuleTrust:
       patch.externalRuleTrust !== undefined
         ? sanitizeExternalRuleTrust(patch.externalRuleTrust)
@@ -140,30 +147,6 @@ export function savePluginConfig(
   };
   atomicWriteFile(path.join(dataDir, 'config.json'), JSON.stringify(next, null, 2) + '\n');
   return next;
-}
-
-export function getWorkspaceExternalTrust(
-  externalRuleTrust: Record<string, WorkspaceExternalTrustConfig> | undefined,
-  workspaceRoot: string,
-): WorkspaceExternalTrustConfig {
-  if (!externalRuleTrust) return { allowPaths: [], denyPaths: [] };
-  const resolvedWs = path.resolve(workspaceRoot);
-  const realWs = canonicalizeFsPath(workspaceRoot);
-  const allowSet = new Set<string>();
-  const denySet = new Set<string>();
-
-  for (const [key, entry] of Object.entries(externalRuleTrust)) {
-    const normKey = path.resolve(key);
-    if (normKey === resolvedWs || normKey === realWs || canonicalizeFsPath(normKey) === realWs) {
-      for (const p of entry.allowPaths) allowSet.add(canonicalizeFsPath(p));
-      for (const p of entry.denyPaths) denySet.add(canonicalizeFsPath(p));
-    }
-  }
-
-  return {
-    allowPaths: Array.from(allowSet).sort(),
-    denyPaths: Array.from(denySet).sort(),
-  };
 }
 
 export type ExternalTrustAction = 'allow' | 'deny' | 'revoke' | 'clear_workspace';
@@ -326,9 +309,8 @@ export function gcStaleSessions(dataDir: string = resolvePluginDataDir()): void 
 }
 
 /**
- * Fallback compaction detector via replaceGeneration bump or transcript markers.
- * Note: In DeepSeek Harness, prefer native `agent.session.surface.replaceGeneration`
- * and surface node inspection over transcript file scanning.
+ * Detects conversation compaction via host `replaceGeneration` bump,
+ * step counter drop (`initialNumSteps`), transcript shrinkage, or JSONL markers.
  */
 export function detectCompaction(
   state: SessionState,
