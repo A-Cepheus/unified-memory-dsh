@@ -4,11 +4,11 @@
 
 # Unified Memory for DeepSeek Harness
 
-**One unified memory layer for DeepSeek Harness — bridging Claude Code Auto Memory & Rules (Read-Write) with OpenAI Codex CLI Memory (Strictly Read-Only), plus a native bilingual Web & Desktop Console.**
+**Share the same memory with Claude Code in DeepSeek Harness, load Claude Code project rules, and read Codex's native memories, with a built-in bilingual Web and Desktop console.**
 
 <p>
   <a href="https://www.npmjs.com/package/unified-memory-dsh"><img src="https://img.shields.io/npm/v/unified-memory-dsh?style=flat-square&color=CB3837" alt="npm version" /></a>
-  <img src="https://img.shields.io/badge/DeepSeek%20Harness-Cordis%20Bundle%20%2B%20Web%20UI-4F46E5?style=flat-square" alt="DeepSeek Harness Cordis Bundle + Web UI" />
+  <img src="https://img.shields.io/badge/DeepSeek%20Harness-Cordis%20Bundle%20%2B%20Web%20UI-6366F1?style=flat-square" alt="DeepSeek Harness Cordis Bundle + Web UI" />
   <img src="https://img.shields.io/badge/Claude%20Code-v2.1.x%20Read--Write-F97316?style=flat-square" alt="Claude Code v2.1.x Read-Write" />
   <img src="https://img.shields.io/badge/Codex%20CLI-v1%2Fv2%20Read--Only-10B981?style=flat-square" alt="Codex CLI Read-Only" />
   <img src="https://img.shields.io/badge/i18n-%E4%B8%AD%E6%96%87%20%2F%20English-EC4899?style=flat-square" alt="Bilingual Chinese & English" />
