@@ -143,6 +143,7 @@ function createSandbox(): TestSandbox {
 
 interface HarnessOptions {
   sandbox: TestSandbox;
+  codexNoteTarget?: 'v1' | 'v2';
   locale?: 'auto' | 'zh' | 'en';
   withAgentInstructions?: boolean;
   withConnection?: boolean;
@@ -225,6 +226,7 @@ async function bootHarness(opts: HarnessOptions): Promise<LiveHarness> {
   }
 
   const umFiber = ctx.plugin(UnifiedMemoryPlugin, {
+    codexNoteTarget: opts.codexNoteTarget,
     locale: opts.locale ?? 'auto',
     dataDir: opts.sandbox.dataDir,
   });
@@ -461,6 +463,28 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
         /escapes|symlink|outside|unsafe|disallowed/i,
         'Codex symlink escape must be rejected',
       );
+    } finally {
+      await harness.dispose();
+      sandbox.cleanup();
+    }
+  });
+
+  it('registers the append-only Codex tool only for an opted-in host target', async (t) => {
+    if (!HAS_REAL_DSH_RUNTIME) {
+      t.skip('Real @deepseek-ai/dsh packages not available');
+      return;
+    }
+    const sandbox = createSandbox();
+    const harness = await bootHarness({ sandbox, codexNoteTarget: 'v2' });
+    try {
+      const tool = harness.ctx.tools.get('codex_memory_add_note');
+      assert.ok(tool);
+      const result = await (tool as any).execute({ note: '记住项目偏好' }, {});
+      assert.equal(result.generation, 'v2');
+      assert.equal(result.status, 'pending_consolidation');
+      const file = path.join(sandbox.codexHome, 'memories_v2', result.relativePath);
+      assert.equal(fs.readFileSync(file, 'utf8'), '记住项目偏好\n');
+      assert.equal(fs.existsSync(path.join(sandbox.codexHome, 'memories')), false);
     } finally {
       await harness.dispose();
       sandbox.cleanup();

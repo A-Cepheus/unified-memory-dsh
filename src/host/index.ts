@@ -27,6 +27,10 @@ export const Config = z.object({
     .default('auto')
     .volatile()
     .description('Display and prompt-header language (auto | zh | en).'),
+  codexNoteTarget: z
+    .union([z.const('off'), z.const('v1'), z.const('v2')])
+    .default('off')
+    .description('Opt in to appending ad-hoc notes to one Codex store (off | v1 | v2).'),
   injectCodexSummaryOnStart: z
     .boolean()
     .default(true)
@@ -71,7 +75,7 @@ export function apply(ctx: Context, config?: HostPluginConfig): void {
 
   // Core host lifecycle & tools (always mounted)
   registerContextLifecycle(ctx, runtime);
-  registerHostTools(ctx, runtime);
+  registerHostTools(ctx, runtime, config?.codexNoteTarget);
 
   // Profile-optional capabilities (mounted via isolated ctx.inject sub-effects)
   registerGuidanceSection(ctx);
