@@ -16,9 +16,10 @@
 - **按需懒加载**：监听文件工具调用结果（`read`、`write`、`edit`、`read_image`、`apply_patch`、`str_replace_editor`），命中的 `paths:` 规则和子目录 `CLAUDE.md` 在当前会话仅追加注入一次，不破坏前缀缓存。
 - **外部导入与软链安全边界**：仓库级规则指向工作区外部的 `@import` 或规则符号链接默认拦截，仅在用户在 **规则与上下文** 控制台手动批准（或只读复用 `~/.claude.json` 已批准记录）后才允许加载。
 
-### 3. OpenAI Codex CLI 记忆（严格只读）
+### 3. OpenAI Codex CLI 记忆（默认只读）
 - 优先读取 `~/.codex/memories_v2/` 并自动回退至 `~/.codex/memories/`。
-- 启动时按配置注入定长 `memory_summary.md` 摘要，并提供面向中英文（含中文标点切分与双字检索）的全文检索工具，覆盖 `rollout_summaries/`、`extensions/ad_hoc/`、`skills/` 与 v1 `MEMORY.md`，路径沙箱强制只读、对 `~/.codex/` 零写入。
+- 启动时按配置注入定长 `memory_summary.md` 摘要，并提供面向中英文（含中文标点切分与双字检索）的全文检索工具，覆盖 `rollout_summaries/`、`extensions/ad_hoc/`、`skills/` 与 v1 `MEMORY.md`，路径沙箱强制只读、不改动 Codex 生成的文件。
+- 可选宿主配置 `codexNoteTarget`（默认 `"off"`）允许 `codex_memory_add_note` 向指定代次的 `extensions/ad_hoc/notes/` 追加笔记，等待 Codex 整理。
 
 ### 4. Prompt Cache 与会话生命周期治理
 - 使用插件自有消息来源 `source: { kind: 'unified-memory' }` 注入上下文，100% 兼容 V4 JSONL 会话持久化与恢复，在聊天界面渲染为干净的折叠披露条。
@@ -28,7 +29,7 @@
 
 ## 工具、命令与原生界面
 
-- **9 个原生模型工具**：`claude_memory_status`、`claude_memory_list`、`claude_memory_read`、`claude_memory_save`、`claude_memory_delete`、`claude_rules_inspect`、`codex_memory_summary`、`codex_memory_search`、`codex_memory_read`。
+- **默认 9 个原生模型工具**：`claude_memory_status`、`claude_memory_list`、`claude_memory_read`、`claude_memory_save`、`claude_memory_delete`、`claude_rules_inspect`、`codex_memory_summary`、`codex_memory_search`、`codex_memory_read`。
 - **Slash 命令**：`/memory [status | list | rules | trust | reload]`（仅日志记录，零 Token 与 KV-Cache 开销）。
 - **内置技能**：`memory-manage` 与 `memory-dream`（中英双语触发词）。
 - **Web 与桌面端原生界面**：
@@ -37,4 +38,4 @@
 
 ## 本地隐私声明
 
-本插件 100% 在本地文件系统运行，仅访问本地明文 Markdown 记忆与规则文件（`~/.claude/`、`CLAUDE.md`、`.claude/rules/`、严格只读的 `~/.codex/` 以及 `$DSH_HOME/storages/unified-memory/`），绝不发起外部网络请求、绝不收集遥测、绝不读取凭据或 Token。
+本插件 100% 在本地文件系统运行，仅访问本地明文 Markdown 记忆与规则文件（`~/.claude/`、`CLAUDE.md`、`.claude/rules/`、默认只读的 `~/.codex/` 以及 `$DSH_HOME/storages/unified-memory/`），绝不发起外部网络请求、绝不收集遥测、绝不读取凭据或 Token。

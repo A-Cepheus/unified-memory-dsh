@@ -10,7 +10,7 @@
   <a href="https://www.npmjs.com/package/unified-memory-dsh"><img src="https://img.shields.io/npm/v/unified-memory-dsh?style=flat-square&color=CB3837" alt="npm version" /></a>
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-Cordis%20Bundle%20%2B%20Web%20UI-6366F1?style=flat-square" alt="DeepSeek Harness Cordis Bundle + Web UI" />
   <img src="https://img.shields.io/badge/Claude%20Code-v2.1.x%20Read--Write-F97316?style=flat-square" alt="Claude Code v2.1.x Read-Write" />
-  <img src="https://img.shields.io/badge/Codex%20CLI-v1%2Fv2%20Read--Only-10B981?style=flat-square" alt="Codex CLI Read-Only" />
+  <img src="https://img.shields.io/badge/Codex%20CLI-v1%2Fv2%20Read--Only%20by%20Default-10B981?style=flat-square" alt="Codex CLI Read-Only by Default" />
   <img src="https://img.shields.io/badge/i18n-%E4%B8%AD%E6%96%87%20%2F%20English-EC4899?style=flat-square" alt="Bilingual Chinese & English" />
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A524.9-0EA5E9?style=flat-square" alt="Node.js 24.9+" />
   <img src="https://img.shields.io/badge/Install-Zero--Compile-334155?style=flat-square" alt="Zero-Compile Install" />
@@ -41,7 +41,7 @@
 | --- | --- | --- | --- |
 | **Claude Auto Memory** | `Read-Write` | `~/.claude/projects/<slug>/memory/` | Exact v2.1.x path slug & Git worktree main-repo mapping, nested `metadata:` frontmatter, shared `.unified-memory.lock` + atomic writes, 200-line / 25 KB `MEMORY.md` cap, pure-CJK topic name safety |
 | **`CLAUDE.md` & `.claude/rules/`** | `Read + Lazy` | Managed → User → Ancestor → Project → Local | Exact runtime dedup against `dsh-agent-instructions` (`AGENTS.md`, bare `CLAUDE.md`), `@import` expansion, HTML comment stripping, fail-closed external trust boundary, on-demand `paths:` & subdir `CLAUDE.md` |
-| **OpenAI Codex CLI Memory** | `Read-Only` | `~/.codex/memories_v2/` & `memories/` | Startup `memory_summary.md` injection, CJK-friendly search across `rollout_summaries/`, `extensions/ad_hoc/`, `skills/`, and v1 `MEMORY.md` with strict path-jail protection |
+| **OpenAI Codex CLI Memory** | `Read-Only by Default` | `~/.codex/memories_v2/` & `memories/` | Startup `memory_summary.md` injection, CJK-friendly search across `rollout_summaries/`, `extensions/ad_hoc/`, `skills/`, and v1 `MEMORY.md` with strict path-jail protection |
 | **Native Web & Desktop UI** | `dsh.client` | Left Sidebar Console & Right Session Tab | Live reactive Chinese (`zh`) / English (`en`) switching, `--dsw-*` light/dark theme integration, 4 global console tabs + live per-session context sidebar |
 
 ---
@@ -110,13 +110,13 @@ flowchart LR
     end
 
     subgraph Plugin["unified-memory-dsh (Cordis v4 Bundle)"]
-        HOST["Host Plugin (lib/index.js)\nagent/pre-step · tools/result · 9 Native Tools\n/memory Command · Bundled Skills · Owner HTTP API"]
+        HOST["Host Plugin (lib/index.js)\nagent/pre-step · tools/result · 9 Default Tools\n/memory Command · Bundled Skills · Owner HTTP API"]
         UI["Native Web/Desktop UI (lib/client.js)\nLeft Console (4 Tabs) + Right Session Context Tab"]
     end
 
     CL <-->|"Read / Atomic Write + Lock"| HOST
     CR -->|"Exact Host Dedup + Lazy paths:"| HOST
-    CX -->|"Strictly Read-Only"| HOST
+    CX -->|"Read-Only by Default"| HOST
     HOST <-->|"GET/POST api/unified-memory/*"| UI
 ```
 
@@ -146,10 +146,12 @@ flowchart LR
 - **Fail-Closed External Trust Boundary**: Repository-provided rules pointing to out-of-workspace `@import`s or rule symlinks are blocked by default until approved by the user in the **Rules & Context** console (owner-only HTTP API, never exposed to model tools) or already approved in `~/.claude.json` (read-only).
 - **On-Demand Lazy Loading**: Tracks `read`, `read_image`, `write`, `edit`, `apply_patch`, and `str_replace_editor` (including nested PTC calls) to append matching `paths:` rules and subdirectory `CLAUDE.md` files once per session.
 
-### 3. OpenAI Codex CLI Memory (`Strictly Read-Only`)
+### 3. OpenAI Codex CLI Memory (`Read-Only by Default`)
 - **v2 + v1 Compatibility**: Prefers `~/.codex/memories_v2/` with fallback to `~/.codex/memories/`, automatically stripping the leading `v1` header from `memory_summary.md`.
 - **Bilingual Full-Text Search**: Splits on both ASCII and Chinese full-width punctuation with CJK bigram fallback so Chinese and English recall queries match `rollout_summaries/`, `extensions/ad_hoc/`, `skills/`, and chunked v1 `MEMORY.md`.
-- **Hard Path Jail & Zero Writes**: Blocks `..`, `.git`, `.codex-baseline`, `raw_memories.md`, `*.sqlite`, and performs zero writes to `~/.codex/`.
+- **Read Path Jail**: Blocks `..`, `.git`, `.codex-baseline`, `raw_memories.md`, `*.sqlite`, and never writes to generated files in `~/.codex/`.
+- **Optional notes**. Set `codexNoteTarget: v1` (`memories/`) or `codexNoteTarget: v2` (`memories_v2/`) in the Cordis plugin config and reload. Choose the existing store that Codex reads. The default is `"off"`. The tool accepts only note text and creates a new Markdown file under that store’s `extensions/ad_hoc/notes/`. Its instructions restrict use to explicit user requests.
+  - `pending_consolidation` confirms local creation only. Enable memory generation in Codex and allow a later eligible session to consolidate. The plugin cannot trigger consolidation, guarantee recall, or physically erase history. This internal Codex layout may change.
 
 ### 4. Native Bilingual Web & Desktop Console
 - **Left Sidebar Global Console**:
@@ -164,7 +166,7 @@ flowchart LR
 
 ## Tools, Commands & Skills
 
-### 9 Native Host Tools (`ctx.tools`)
+### Native Host Tools (`ctx.tools`)
 
 All tools automatically resolve the active session's working directory via `ctx.workingDirectory.ensure(...)` (with optional `projectPath` override on Claude memory tools and `workspacePath` override on `claude_rules_inspect`), and read-only tools declare `isConcurrencySafe: () => true` for safe parallel execution.
 
@@ -179,6 +181,7 @@ All tools automatically resolve the active session's working directory via `ctx.
 | `codex_memory_summary` | Read | Read Codex `memory_summary.md` and generation status (read-only) |
 | `codex_memory_search` | Read | Bilingual keyword search across Codex rollouts, extensions, skills, and handbook (read-only) |
 | `codex_memory_read` | Read | Read a single path-jailed Codex memory file (read-only) |
+| `codex_memory_add_note` | Optional append | Submit one note to the configured Codex generation on explicit user request. |
 
 ### Slash Command & Bundled Skills
 - **`/memory [status | list | rules | trust | reload]`** — Zero-token, log-only slash command for instant bilingual status inspection, rule diagnostics, external trust visibility, and on-demand baseline refresh.
@@ -194,6 +197,7 @@ Settings can be configured in `cordis.patch.yml`, in the Plugins settings card (
 | Key | Default | Description |
 | --- | --- | --- |
 | `locale` | `"auto"` | Display & injected-header language: `"auto"`, `"zh"`, or `"en"` (`"zh-CN"` accepted and normalized to `"zh"`) |
+| `codexNoteTarget` | `"off"` | Host config only. Set `"v1"` or `"v2"` and reload the plugin to enable note submission. |
 | `injectCodexSummaryOnStart` | `true` | Inject Codex `memory_summary.md` in baseline context |
 | `codexSummaryMaxBytes` | `8192` | Maximum bytes injected from Codex `memory_summary.md` |
 | `injectCodexGlobalAgentsMd` | `false` | Also inject `~/.codex/AGENTS.md` (or `AGENTS.override.md`) in baseline |
@@ -270,6 +274,6 @@ npm test
 ## Disclaimer & License
 
 - **Independent Community Project**: `unified-memory-dsh` is an independent open-source project and is not affiliated with, endorsed by, or sponsored by DeepSeek, Anthropic, or OpenAI. All product names and trademarks belong to their respective owners.
-- **Local Plaintext Interoperability Only**: This plugin operates exclusively on local plaintext Markdown memory and rule files (`~/.claude/projects/*/memory/`, `CLAUDE.md`, `.claude/rules/`, read-only `~/.codex/memories*`, and `$DSH_HOME/storages/unified-memory/`). It never reads or reuses authentication credentials, API keys, OAuth tokens, or private cloud endpoints.
+- **Local Plaintext Interoperability Only**: This plugin operates exclusively on local plaintext Markdown memory and rule files (`~/.claude/projects/*/memory/`, `CLAUDE.md`, `.claude/rules/`, read-only by default `~/.codex/memories*`, and `$DSH_HOME/storages/unified-memory/`). It never reads or reuses authentication credentials, API keys, OAuth tokens, or private cloud endpoints.
 - **Cross-Model Data Flow Notice**: Local memories injected into a DeepSeek Harness conversation become part of the prompt sent to your configured model provider. If you operate under enterprise data-boundary or DPA policies, verify that sharing local Claude/Codex notes across tools complies with your organization's rules (you can disable Codex startup injection via `injectCodexSummaryOnStart: false` or Claude Auto Memory via `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`).
 - **License**: Released under the [MIT License](./LICENSE).
