@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Context } from '@deepseek-ai/cordis';
 import type { Agent, PreStepDecision } from '@deepseek-ai/dsh-agent';
@@ -17,10 +17,13 @@ const PKG_ROOT = path.resolve(__dirname, '..');
 const HOST_BUNDLE_PATH = path.join(PKG_ROOT, 'lib', 'index.js');
 
 function resolveDshPackage(pkgName: string): string | null {
-  const candidates = [
-    path.join(PKG_ROOT, 'node_modules', pkgName),
-    path.join(process.env.DSH_TEST_PKG_DIR || '/tmp/dsh-test/pkg', 'node_modules', pkgName),
-  ];
+  const customRoot = process.env.DSH_TEST_PKG_DIR?.trim();
+  const candidates = customRoot
+    ? [path.join(customRoot, 'node_modules', pkgName)]
+    : [
+        path.join(PKG_ROOT, 'node_modules', pkgName),
+        path.join('/tmp/dsh-test/pkg', 'node_modules', pkgName),
+      ];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
   }
@@ -36,7 +39,6 @@ const REQUIRED_DSH_PACKAGES = [
   '@deepseek-ai/dsh-agent',
   '@deepseek-ai/dsh-agent-loop',
   '@deepseek-ai/dsh-tools',
-  '@deepseek-ai/dsh-tool-executor-native',
   '@deepseek-ai/dsh-fs-local',
   '@deepseek-ai/dsh-working-directory',
   '@deepseek-ai/dsh-commands',
@@ -47,7 +49,47 @@ const REQUIRED_DSH_PACKAGES = [
   '@deepseek-ai/dsh-client-connection',
 ] as const;
 
-const HAS_REAL_DSH_RUNTIME = REQUIRED_DSH_PACKAGES.every((p) => resolveDshPackage(p) !== null);
+const NATIVE_TOOL_PKG =
+  resolveDshPackage('@deepseek-ai/dsh-tool-registry-native') !== null
+    ? '@deepseek-ai/dsh-tool-registry-native'
+    : '@deepseek-ai/dsh-tool-executor-native';
+
+const HAS_SESSION_STORE_SPLIT = resolveDshPackage('@deepseek-ai/dsh-session-store') !== null;
+
+const HAS_REAL_DSH_RUNTIME =
+  REQUIRED_DSH_PACKAGES.every((p) => resolveDshPackage(p) !== null) &&
+  resolveDshPackage(NATIVE_TOOL_PKG) !== null &&
+  (!HAS_SESSION_STORE_SPLIT ||
+    resolveDshPackage('@deepseek-ai/dsh-session-data-persisted') !== null);
+
+let stagedBundlePath: string | null = null;
+
+async function importHostBundle(): Promise<any> {
+  const customRoot = process.env.DSH_TEST_PKG_DIR?.trim();
+  if (!customRoot) {
+    return await import(pathToFileURL(HOST_BUNDLE_PATH).href);
+  }
+  // Stage a temporary copy inside customRoot so Node ESM resolves external
+  // @deepseek-ai/* imports from customRoot/node_modules instead of PKG_ROOT/node_modules.
+  if (!stagedBundlePath) {
+    stagedBundlePath = path.join(customRoot, `.um-dsh-host-bundle-${process.pid}.mjs`);
+    fs.copyFileSync(HOST_BUNDLE_PATH, stagedBundlePath);
+  }
+  return await import(pathToFileURL(stagedBundlePath).href);
+}
+
+after(() => {
+  if (stagedBundlePath) {
+    fs.rmSync(stagedBundlePath, { force: true });
+    stagedBundlePath = null;
+  }
+});
+
+function listRegisteredTools(ctx: Context): Array<{ name: string }> {
+  const toolsApi = ctx.tools as any;
+  if (typeof toolsApi.getAll === 'function') return toolsApi.getAll();
+  return toolsApi.definitions();
+}
 
 async function importDsh<T = Record<string, any>>(pkgName: string): Promise<T> {
   const dir = resolveDshPackage(pkgName);
@@ -167,12 +209,21 @@ async function bootHarness(opts: HarnessOptions): Promise<LiveHarness> {
   const { Context: CordisContext, Service } = await importDsh('@deepseek-ai/cordis');
   const LlmMod = await importDsh('@deepseek-ai/dsh-llm');
   const SessionMod = await importDsh('@deepseek-ai/dsh-session');
+  const SessionStoreMod = HAS_SESSION_STORE_SPLIT
+    ? await importDsh('@deepseek-ai/dsh-session-store')
+    : null;
+  const SessionDataPersistedMod = HAS_SESSION_STORE_SPLIT
+    ? await importDsh('@deepseek-ai/dsh-session-data-persisted')
+    : null;
+  if (HAS_SESSION_STORE_SPLIT && resolveDshPackage('@deepseek-ai/dsh-session-data')) {
+    await importDsh('@deepseek-ai/dsh-session-data');
+  }
   const ProjectionMod = await importDsh('@deepseek-ai/dsh-session-projection');
   const PersistenceMod = await importDsh('@deepseek-ai/dsh-session-persistence-jsonl');
   const AgentMod = await importDsh('@deepseek-ai/dsh-agent');
   const AgentLoopMod = await importDsh('@deepseek-ai/dsh-agent-loop');
   const ToolsMod = await importDsh('@deepseek-ai/dsh-tools');
-  const NativeExecMod = await importDsh('@deepseek-ai/dsh-tool-executor-native');
+  const NativeExecMod = await importDsh(NATIVE_TOOL_PKG);
   const FsMod = await importDsh('@deepseek-ai/dsh-fs-local');
   const WdMod = await importDsh('@deepseek-ai/dsh-working-directory');
   const CommandsMod = await importDsh('@deepseek-ai/dsh-commands');
@@ -181,13 +232,20 @@ async function bootHarness(opts: HarnessOptions): Promise<LiveHarness> {
   const AgentInstructionsMod = await importDsh('@deepseek-ai/dsh-agent-instructions');
   const CredentialsMod = await importDsh('@deepseek-ai/dsh-credentials-local');
   const ConnectionMod = await importDsh('@deepseek-ai/dsh-client-connection');
-  const UnifiedMemoryPlugin = await import(pathToFileURL(HOST_BUNDLE_PATH).href);
+  const UnifiedMemoryPlugin = await importHostBundle();
 
   const ctx = new CordisContext() as Context;
   ctx.plugin(LlmMod.default);
-  ctx.plugin(SessionMod.default);
+  if (SessionStoreMod && SessionDataPersistedMod) {
+    ctx.plugin(SessionStoreMod.default);
+    ctx.plugin(SessionDataPersistedMod.default);
+  } else {
+    ctx.plugin(SessionMod.default);
+  }
   ctx.plugin(ProjectionMod.default);
-  ctx.plugin(PersistenceMod as any, { root: path.join(opts.sandbox.dshHome, 'sessions') });
+  ctx.plugin(PersistenceMod.default ?? (PersistenceMod as any), {
+    root: path.join(opts.sandbox.dshHome, 'sessions'),
+  });
   ctx.plugin(AgentMod.default);
   ctx.plugin(ToolsMod.default);
   ctx.plugin(NativeExecMod.default ?? NativeExecMod);
@@ -321,9 +379,8 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       assert.equal(harness.umFiber.state, 2, 'unified-memory-dsh fiber must be ACTIVE');
 
       // 1a. Verify all 9 tools registered
-      const toolNames = harness.ctx.tools
-        .definitions()
-        .map((d: any) => d.name)
+      const toolNames = listRegisteredTools(harness.ctx)
+        .map((d) => d.name)
         .sort();
       assert.deepEqual(toolNames, [
         'claude_memory_delete',
@@ -652,9 +709,15 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
     const sandbox = createSandbox();
     const rulesDir = path.join(sandbox.repoDir, '.claude', 'rules');
     const apiDir = path.join(sandbox.repoDir, 'src', 'api');
+    const ptcLegacyDir = path.join(sandbox.repoDir, 'src', 'ptc-legacy');
+    const ptcV04Dir = path.join(sandbox.repoDir, 'src', 'ptc-v04');
+    const remoteDir = path.join(sandbox.repoDir, 'src', 'remote');
     const billingDir = path.join(sandbox.repoDir, 'packages', 'billing');
     fs.mkdirSync(rulesDir, { recursive: true });
     fs.mkdirSync(apiDir, { recursive: true });
+    fs.mkdirSync(ptcLegacyDir, { recursive: true });
+    fs.mkdirSync(ptcV04Dir, { recursive: true });
+    fs.mkdirSync(remoteDir, { recursive: true });
     fs.mkdirSync(billingDir, { recursive: true });
 
     fs.writeFileSync(
@@ -663,13 +726,34 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       'utf8',
     );
     fs.writeFileSync(
+      path.join(rulesDir, 'ptc-legacy.md'),
+      '---\npaths:\n  - "src/ptc-legacy/**/*.ts"\n---\nLAZY_PTC_LEGACY_SENTINEL: Bubbled via raw symbol parent (DSH 0.2.x).\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(rulesDir, 'ptc-v04.md'),
+      '---\npaths:\n  - "src/ptc-v04/**/*.ts"\n---\nLAZY_PTC_V04_SENTINEL: Bubbled via ToolCallParent object (DSH 0.3.x/0.4.x).\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(rulesDir, 'remote-skip.md'),
+      '---\npaths:\n  - "src/remote/**/*.ts"\n---\nLAZY_REMOTE_HOST_SHOULD_NOT_LOAD\n',
+      'utf8',
+    );
+    fs.writeFileSync(
       path.join(billingDir, 'CLAUDE.md'),
       'LAZY_BILLING_SUBDIR_SENTINEL: Use integer cents for currency.\n',
       'utf8',
     );
     const apiFile = path.join(apiDir, 'orders.ts');
+    const ptcLegacyFile = path.join(ptcLegacyDir, 'worker.ts');
+    const ptcV04File = path.join(ptcV04Dir, 'runner.ts');
+    const remoteFile = path.join(remoteDir, 'app.ts');
     const billingFile = path.join(billingDir, 'invoice.ts');
     fs.writeFileSync(apiFile, 'export const order = 1;\n', 'utf8');
+    fs.writeFileSync(ptcLegacyFile, 'export const legacy = 1;\n', 'utf8');
+    fs.writeFileSync(ptcV04File, 'export const v04 = 1;\n', 'utf8');
+    fs.writeFileSync(remoteFile, 'export const remote = 1;\n', 'utf8');
     fs.writeFileSync(billingFile, 'export const cents = 100;\n', 'utf8');
 
     const harness = await bootHarness({ sandbox, locale: 'en' });
@@ -686,15 +770,26 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       const s1AllText = s1.messages.map(textOfMessage).join('\n');
       assert.equal(s1AllText.includes('LAZY_API_RULE_SENTINEL'), false);
       assert.equal(s1AllText.includes('LAZY_BILLING_SUBDIR_SENTINEL'), false);
+      assert.equal(s1AllText.includes('LAZY_PTC_LEGACY_SENTINEL'), false);
+      assert.equal(s1AllText.includes('LAZY_PTC_V04_SENTINEL'), false);
+      assert.equal(s1AllText.includes('LAZY_REMOTE_HOST_SHOULD_NOT_LOAD'), false);
 
-      // Emit real tools/result for read (apiFile) and apply_patch (billingFile), then step/end
-      const emitToolResult = (name: string, args: Record<string, unknown>) => {
+      // Emit real tools/result for read (apiFile), apply_patch (billingFile),
+      // nested PTC parent bubbling (both DSH 0.2.x raw symbol and DSH 0.4.x ToolCallParent),
+      // and a remote-host tool call that must be ignored for local workspace lazy rules.
+      const emitToolResult = (
+        name: string,
+        args: Record<string, unknown>,
+        extra: { token?: symbol; parent?: unknown; host?: { id: string; cwd: string } } = {},
+      ) => {
         const exec: ToolExecution = {
-          token: Symbol('exec') as unknown as ToolExecutionToken,
+          token: (extra.token ?? Symbol('exec')) as unknown as ToolExecutionToken,
           name,
           arguments: args,
           agent,
           signal: new AbortController().signal,
+          ...(extra.parent !== undefined ? { parent: extra.parent } : {}),
+          ...(extra.host !== undefined ? { host: extra.host } : {}),
         } as unknown as ToolExecution;
         const result: ToolExecutionResult = {
           output: 'ok',
@@ -710,10 +805,32 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       // Also verify edit tool path extraction does not break or duplicate
       emitToolResult('edit', { file_path: apiFile });
 
+      // Nested PTC child -> parent bubbling (DSH 0.2.x raw symbol parent)
+      const legacyParentToken = Symbol('ptc-legacy-parent');
+      emitToolResult('read', { file_path: ptcLegacyFile }, { parent: legacyParentToken });
+      emitToolResult('ptc_run', {}, { token: legacyParentToken });
+
+      // Nested PTC child -> parent bubbling (DSH 0.3.x/0.4.x ToolCallParent { token, host })
+      const v04ParentToken = Symbol('ptc-v04-parent');
+      emitToolResult(
+        'read',
+        { file_path: ptcV04File },
+        { parent: { token: v04ParentToken, host: undefined } },
+      );
+      emitToolResult('ptc_run', {}, { token: v04ParentToken });
+
+      // Remote execution host tool call (DSH 0.4.x SSH host) must NOT trigger local lazy rules
+      emitToolResult(
+        'read',
+        { file_path: remoteFile },
+        { host: { id: 'ssh-dev', cwd: '/remote/repo' } },
+      );
+
       // Close step -> flushes staged touches into session pending queue
       agent.session.append('step/end', { turn: 1, step: 1 });
 
-      // Step 2: lazy injection must deliver BOTH api-style.md AND packages/billing/CLAUDE.md
+      // Step 2: lazy injection must deliver api-style, billing CLAUDE.md, and both PTC rules,
+      // while skipping remote-host touches.
       const s2 = await runPreStep(harness, agent, 'continue', 2);
       assert.equal(s2.kind, 'enter');
       const lazyMsg = s2.messages.find(
@@ -723,6 +840,13 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       const lazyText = textOfMessage(lazyMsg);
       assert.ok(lazyText.includes('LAZY_API_RULE_SENTINEL'));
       assert.ok(lazyText.includes('LAZY_BILLING_SUBDIR_SENTINEL'));
+      assert.ok(lazyText.includes('LAZY_PTC_LEGACY_SENTINEL'));
+      assert.ok(lazyText.includes('LAZY_PTC_V04_SENTINEL'));
+      assert.equal(
+        lazyText.includes('LAZY_REMOTE_HOST_SHOULD_NOT_LOAD'),
+        false,
+        'Remote SSH host tool calls must not trigger local workspace lazy rules',
+      );
 
       // Step 3: already-loaded lazy items must NOT be re-injected
       emitToolResult('read', { file_path: apiFile });
@@ -889,22 +1013,41 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       assert.ok(d1.messages.some((m: any) => m.source?.kind === 'unified-memory'));
       await harness.ctx.sessions.flush(parent.session);
 
-      // 6a. Real subagent_fork with buildForkSeed + isSeeded: true
+      // 6a. Real subagent_fork (DSH 0.3.x/0.4.x readonlyView().fork + createFromData,
+      //     or DSH 0.2.x buildForkSeed + create with isSeeded: true)
       const parentEvents = parent.session.snapshotEvents();
       const boundary = harness.SessionSeq(parentEvents.length - 1);
-      const seed = harness.buildForkSeed(parentEvents, boundary);
-      const forkHandle = await harness.ctx.agents.create({
-        sessionId: harness.SessionId('sess-fork-child'),
-        meta: {
-          cwd: sandbox.repoDir,
-          parentSession: parentId,
-          isSeeded: true,
-          origin: 'subagent',
-          delegationDepth: 1,
-        },
-        inheritedEventCount: parentEvents.length as any,
-        seed,
-      });
+      const forkSessionId = harness.SessionId('sess-fork-child');
+      let forkHandle;
+      if (
+        typeof (parent.session as any).readonlyView === 'function' &&
+        typeof (harness.ctx.agents as any).createFromData === 'function'
+      ) {
+        const childData = await (parent.session as any).readonlyView().fork(forkSessionId, {
+          at: boundary,
+          meta: {
+            cwd: sandbox.repoDir,
+            parentSession: parentId,
+            origin: 'subagent',
+            delegationDepth: 1,
+          },
+        });
+        forkHandle = await (harness.ctx.agents as any).createFromData(childData);
+      } else {
+        const seed = harness.buildForkSeed(parentEvents, boundary);
+        forkHandle = await harness.ctx.agents.create({
+          sessionId: forkSessionId,
+          meta: {
+            cwd: sandbox.repoDir,
+            parentSession: parentId,
+            isSeeded: true,
+            origin: 'subagent',
+            delegationDepth: 1,
+          },
+          inheritedEventCount: parentEvents.length as any,
+          seed,
+        });
+      }
 
       const forkDecision = await runPreStep(harness, forkHandle.agent, 'subagent task', 1);
       assert.equal(forkDecision.kind, 'enter');
@@ -1268,7 +1411,7 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
       assert.equal((harness.ctx as any).commands, undefined);
       assert.equal((harness.ctx as any).skills, undefined);
 
-      assert.equal(harness.ctx.tools.definitions().length, 9);
+      assert.equal(listRegisteredTools(harness.ctx).length, 9);
 
       const handle = await harness.ctx.agents.create({
         sessionId: harness.SessionId('sess-headless-1'),
@@ -1280,7 +1423,7 @@ describe('Unified Memory DSH — Real Cordis v4 Host E2E Suite', () => {
 
       // 9b. Pure minimal SDK context with NO systemPrompt, connection, settings, commands, skills
       const { Context: CordisContext, Service } = await importDsh('@deepseek-ai/cordis');
-      const UnifiedMemoryPlugin = await import(pathToFileURL(HOST_BUNDLE_PATH).href);
+      const UnifiedMemoryPlugin = await importHostBundle();
       const sdkCtx = new CordisContext() as Context;
       const registeredTools: string[] = [];
       class StubAgents extends Service {

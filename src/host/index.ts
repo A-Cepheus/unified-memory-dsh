@@ -90,6 +90,7 @@ export {
   escapeSystemReminder,
   extractFilePathsFromExecution,
   extractHostLoadedPaths,
+  resolveParentExecutionToken,
   wrapSystemReminder,
 } from './context.js';
 export { GUIDANCE_SECTION_NAME, UNIFIED_MEMORY_GUIDANCE_TEXT } from './guidance.js';

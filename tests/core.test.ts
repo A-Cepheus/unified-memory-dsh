@@ -9,6 +9,7 @@ import {
   formatDshMemoryWarning,
   resolveDshDataDir,
 } from '../src/host/constants.js';
+import { resolveParentExecutionToken } from '../src/host/context.js';
 
 function mkTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -104,5 +105,23 @@ describe('DSH host-core adapter bindings', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('resolves ToolExecution.parent across DSH 0.2.x symbol and 0.3.x/0.4.x ToolCallParent object shapes', () => {
+    const token = Symbol('parent-exec-token');
+    assert.equal(resolveParentExecutionToken(undefined), undefined);
+    assert.equal(resolveParentExecutionToken(null), undefined);
+    assert.equal(resolveParentExecutionToken('not-a-token'), undefined);
+    assert.equal(resolveParentExecutionToken({ token: 'not-a-symbol' }), undefined);
+
+    // DSH 0.2.0..0.2.2: raw ToolExecutionToken symbol
+    assert.equal(resolveParentExecutionToken(token), token);
+
+    // DSH 0.2.3-alpha.3+ / 0.3.x / 0.4.x: ToolCallParent { token, host }
+    assert.equal(resolveParentExecutionToken({ token, host: undefined }), token);
+    assert.equal(
+      resolveParentExecutionToken({ token, host: { id: 'ssh-dev', cwd: '/srv/app' } }),
+      token,
+    );
   });
 });

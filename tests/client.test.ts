@@ -57,10 +57,13 @@ const PLATFORM_MODULES = new Set([
 ]);
 
 function resolveDshPackagePath(pkgName: string): string | null {
-  const candidates: string[] = [
-    path.join(PKG_ROOT, 'node_modules', pkgName),
-    path.join(process.env.DSH_TEST_PKG_DIR || '/tmp/dsh-test/pkg', 'node_modules', pkgName),
-  ];
+  const customRoot = process.env.DSH_TEST_PKG_DIR?.trim();
+  const candidates: string[] = customRoot
+    ? [path.join(customRoot, 'node_modules', pkgName)]
+    : [
+        path.join(PKG_ROOT, 'node_modules', pkgName),
+        path.join('/tmp/dsh-test/pkg', 'node_modules', pkgName),
+      ];
   for (const dir of candidates) {
     if (fs.existsSync(path.join(dir, 'package.json'))) return dir;
   }
@@ -471,7 +474,7 @@ describe('Client Slot Registrations, Reactive zh<->en Switching & SSR Smoke Test
     const { mod } = loadCompiledClientBundle();
 
     const overview: OverviewResponse = {
-      version: '0.1.1',
+      version: '0.2.0',
       pluginDataDir: '/tmp/dsh-data',
       resolvedLocale: 'en',
       hostLocalePreference: 'en',
@@ -695,8 +698,10 @@ describe('Package Manifest, Cordis Patch & DSH AppBoot Metadata Checks', () => {
       exports: Record<string, string>;
       files: string[];
       engines: Record<string, string>;
+      publishConfig?: { registry?: string };
       scripts: Record<string, string>;
       dependencies: Record<string, string>;
+      peerDependencies: Record<string, string>;
       dsh: {
         manifestVersion: number;
         bundle: { patch: string; platforms?: string[]; listedByDefault?: boolean };
@@ -707,6 +712,10 @@ describe('Package Manifest, Cordis Patch & DSH AppBoot Metadata Checks', () => {
     assert.equal(pkg.name, 'unified-memory-dsh');
     assert.equal(pkg.type, 'module');
     assert.equal(pkg.main, './lib/index.js');
+    assert.equal(pkg.publishConfig?.registry, 'https://registry.npmjs.org/');
+    assert.equal(pkg.engines.dsh, '>=0.2.0 <0.5.0');
+    assert.equal(pkg.peerDependencies.react, '^18.2.0 || ^19.0.0');
+    assert.equal(pkg.peerDependencies['react-dom'], '^18.2.0 || ^19.0.0');
     assert.deepEqual(pkg.dependencies, {});
     assert.equal(pkg.scripts.prepare, undefined, 'Zero-compile plugin must not define prepare');
     assert.equal(pkg.scripts.postinstall, undefined, 'Zero-compile plugin must not define postinstall');
@@ -793,13 +802,27 @@ describe('Package Manifest, Cordis Patch & DSH AppBoot Metadata Checks', () => {
       `Plugin should be compatible with DSH ${runtimeVersion}, got: ${JSON.stringify(unmet)}`,
     );
 
+    // 1b. Cross-generation DSH version compatibility matrix (0.2.x, 0.3.x, 0.4.x admitted; <0.2.0 and >=0.5.0 rejected)
+    for (const admitted of ['0.2.0', '0.2.2-rc.5', '0.3.0-rc.4', '0.3.0', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0']) {
+      const check = appBoot.evaluatePluginCompatibility(pkg, {}, admitted);
+      assert.equal(
+        check,
+        undefined,
+        `Plugin should be compatible with DSH ${admitted}, got: ${JSON.stringify(check)}`,
+      );
+    }
+    for (const rejected of ['0.1.9', '0.5.0']) {
+      const check = appBoot.evaluatePluginCompatibility(pkg, {}, rejected);
+      assert.notEqual(check, undefined, `Plugin should reject unsupported DSH ${rejected}`);
+    }
+
     // 2. Platform admission across darwin/linux/win32
     for (const platform of ['darwin', 'linux', 'win32']) {
       assert.doesNotThrow(() => appBoot.assertBundlePlatform(pkg.dsh?.bundle?.platforms, platform));
     }
 
     // 3. Plugin detail document resolution for both en and zh-CN -> zh
-    const files = pluginDetail.localFiles(PKG_ROOT);
+    const files = pluginDetail.localFiles(PKG_ROOT, pkg.version);
     const docEn = await pluginDetail.readPackageDocument(
       files,
       '',

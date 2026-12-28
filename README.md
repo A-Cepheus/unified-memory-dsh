@@ -49,7 +49,7 @@
 ## Quick Start
 
 > [!TIP]
-> Pre-bundled, zero-dependency artifacts (`lib/index.js` and `lib/client.js`) are committed in this repository with **no `prepare` or `postinstall` script** — installing via `dsh plugin` requires **zero compilation** and **zero pnpm `allowBuilds` prompts**. Compatible with `@deepseek-ai/dsh >=0.2.0 <0.3.0` on **Node.js ≥ 24.9.0**.
+> Pre-bundled, zero-dependency artifacts (`lib/index.js` and `lib/client.js`) are committed in this repository with **no `prepare` or `postinstall` script** — installing via `dsh plugin` requires **zero compilation** and **zero pnpm `allowBuilds` prompts**. Compatible with `@deepseek-ai/dsh >=0.2.0 <0.5.0` (0.2.x / 0.3.x / 0.4.x) on **Node.js ≥ 24.9.0**.
 
 ### Option 1: Install from npm (Recommended)
 
@@ -75,10 +75,10 @@ Installing via npm unlocks automatic version detection and one-click upgrades in
 dsh plugin --profile web add github:A-Cepheus/unified-memory-dsh
 
 # Offline / intranet install from a downloaded GitHub Release `.tgz`
-dsh plugin --profile web add /absolute/path/to/unified-memory-dsh-0.1.1.tgz
+dsh plugin --profile web add /absolute/path/to/unified-memory-dsh-0.2.0.tgz
 ```
 
-> In Desktop / Web Plugins UI, local `.tgz` paths must be absolute (e.g., `/absolute/path/to/unified-memory-dsh-0.1.1.tgz`). Download prebuilt tarballs from [GitHub Releases](https://github.com/A-Cepheus/unified-memory-dsh/releases).
+> In Desktop / Web Plugins UI, local `.tgz` paths must be absolute (e.g., `/absolute/path/to/unified-memory-dsh-0.2.0.tgz`). Download prebuilt tarballs from [GitHub Releases](https://github.com/A-Cepheus/unified-memory-dsh/releases).
 
 ### Option 3: Local Development Without Installing (`--patch`)
 

@@ -35,7 +35,7 @@ export type {
 };
 
 export const PLUGIN_ID = 'unified-memory-dsh';
-export const PLUGIN_VERSION = '0.1.1';
+export const PLUGIN_VERSION = '0.2.0';
 
 /**
  * Absolute paths registered on the Host via `ctx.connection.fetch.register`.

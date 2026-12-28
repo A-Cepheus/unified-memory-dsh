@@ -50,7 +50,10 @@ function toJsonObject(value: unknown): Record<string, never> {
 
 export function registerHostTools(ctx: Context, runtime: HostRuntime): void {
   const register = (tool: ReturnType<typeof defineTool>) => {
-    ctx.effect(() => ctx.tools.register(tool));
+    // Declare host: 'independent' for DSH 0.4.x so memory/rules tools stay callable
+    // when a session targets a remote SSH execution host; harmlessly ignored on 0.2.x/0.3.x.
+    const withHost = Object.assign({}, tool, { host: 'independent' as const });
+    ctx.effect(() => ctx.tools.register(withHost));
   };
 
   // 1. claude_memory_status

@@ -49,7 +49,7 @@
 ## 快速安装
 
 > [!TIP]
-> 仓库已提交零依赖预构建产物（`lib/index.js` 与 `lib/client.js`），且**不含 `prepare` / `postinstall` 脚本** —— 通过 `dsh plugin` 安装**无需本地编译**，也**无需触发 pnpm `allowBuilds` 弹窗**。兼容 `@deepseek-ai/dsh >=0.2.0 <0.3.0`，需要 **Node.js ≥ 24.9.0**。
+> 仓库已提交零依赖预构建产物（`lib/index.js` 与 `lib/client.js`），且**不含 `prepare` / `postinstall` 脚本** —— 通过 `dsh plugin` 安装**无需本地编译**，也**无需触发 pnpm `allowBuilds` 弹窗**。兼容 `@deepseek-ai/dsh >=0.2.0 <0.5.0`（0.2.x / 0.3.x / 0.4.x），需要 **Node.js ≥ 24.9.0**。
 
 ### 方式一：通过 npm 直接安装（推荐）
 
@@ -75,10 +75,10 @@
 dsh plugin --profile web add github:A-Cepheus/unified-memory-dsh
 
 # 离线 / 内网环境：使用 GitHub Releases 下载的 .tgz 包安装
-dsh plugin --profile web add /绝对路径/unified-memory-dsh-0.1.1.tgz
+dsh plugin --profile web add /绝对路径/unified-memory-dsh-0.2.0.tgz
 ```
 
-> 在桌面端或 Web 插件界面安装本地 `.tgz` 时需填写绝对路径（如 `/绝对路径/unified-memory-dsh-0.1.1.tgz`）。离线压缩包可在 [GitHub Releases](https://github.com/A-Cepheus/unified-memory-dsh/releases) 下载。
+> 在桌面端或 Web 插件界面安装本地 `.tgz` 时需填写绝对路径（如 `/绝对路径/unified-memory-dsh-0.2.0.tgz`）。离线压缩包可在 [GitHub Releases](https://github.com/A-Cepheus/unified-memory-dsh/releases) 下载。
 
 ### 方式三：本地开发零安装调试（`--patch`）
 

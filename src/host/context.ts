@@ -222,6 +222,20 @@ function findVisibleBaselineSource(
 }
 
 /**
+ * Resolves the enclosing execution's token across DSH versions:
+ * - DSH 0.2.0..0.2.2: `exec.parent` is the `ToolExecutionToken` symbol directly.
+ * - DSH 0.2.3-alpha.3+ / 0.3.x / 0.4.x: `exec.parent` is `ToolCallParent` (`{ token, ... }`).
+ */
+export function resolveParentExecutionToken(parent: unknown): ToolExecutionToken | undefined {
+  if (typeof parent === 'symbol') return parent as ToolExecutionToken;
+  if (parent !== null && typeof parent === 'object' && 'token' in parent) {
+    const token = (parent as { token?: unknown }).token;
+    return typeof token === 'symbol' ? (token as ToolExecutionToken) : undefined;
+  }
+  return undefined;
+}
+
+/**
  * Extracts file path(s) touched by DSH built-in file tools:
  * - `read`, `read_image`, `write`, `edit` -> `args.file_path`
  * - `str_replace_editor` -> `args.path`
@@ -576,18 +590,23 @@ export function registerContextLifecycle(ctx: Context, runtime: HostRuntime): vo
     const collected = executionTouches.get(exec.token) ?? [];
     executionTouches.delete(exec.token);
 
-    if (!result.isError && exec.agent !== undefined && !exec.signal.aborted) {
+    // DSH 0.4.x remote SSH execution hosts set `exec.host`; skip non-local file touches
+    // so remote paths are not mistakenly matched against local workspace rules.
+    const isRemoteHost = 'host' in exec && (exec as { host?: unknown }).host !== undefined;
+
+    if (!result.isError && !isRemoteHost && exec.agent !== undefined && !exec.signal.aborted) {
       const touchedPaths = extractFilePathsFromExecution(exec);
       for (const filePath of touchedPaths) {
         collected.push({ agent: exec.agent, filePath, toolName: exec.name });
       }
     }
 
-    if (exec.parent !== undefined) {
+    const parentToken = resolveParentExecutionToken(exec.parent);
+    if (parentToken !== undefined) {
       if (collected.length > 0) {
-        const parentList = executionTouches.get(exec.parent);
+        const parentList = executionTouches.get(parentToken);
         if (parentList) parentList.push(...collected);
-        else executionTouches.set(exec.parent, collected);
+        else executionTouches.set(parentToken, collected);
       }
       return;
     }
