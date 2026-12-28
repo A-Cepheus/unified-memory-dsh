@@ -16,6 +16,7 @@ import {
   type ResolvedLocale,
   type UnifiedMemoryConfig,
 } from '../core/index.js';
+import type { CodexNoteTarget } from './codex-note.js';
 import { resolveDshDataDir } from './constants.js';
 import { normalizeLocalePreference, resolveLocale } from './i18n/index.js';
 import type {
@@ -35,6 +36,7 @@ export interface HostPluginConfig {
   deduplicateNativeAgentsMd?: boolean | { get(): boolean | undefined };
   maxStartupInjectBytes?: number | { get(): number | undefined };
   trustClaudeCodeExternalApprovals?: boolean | { get(): boolean | undefined };
+  codexNoteTarget?: CodexNoteTarget;
   dataDir?: string;
 }
 

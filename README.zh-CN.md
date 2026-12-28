@@ -10,7 +10,7 @@
   <a href="https://www.npmjs.com/package/unified-memory-dsh"><img src="https://img.shields.io/npm/v/unified-memory-dsh?style=flat-square&color=CB3837" alt="npm version" /></a>
   <img src="https://img.shields.io/badge/DeepSeek%20Harness-Cordis%20Bundle%20%2B%20Web%20UI-6366F1?style=flat-square" alt="DeepSeek Harness Cordis Bundle + Web UI" />
   <img src="https://img.shields.io/badge/Claude%20Code-v2.1.x%20Read--Write-F97316?style=flat-square" alt="Claude Code v2.1.x Read-Write" />
-  <img src="https://img.shields.io/badge/Codex%20CLI-v1%2Fv2%20Read--Only-10B981?style=flat-square" alt="Codex CLI Read-Only" />
+  <img src="https://img.shields.io/badge/Codex%20CLI-v1%2Fv2%20Read--Only%20by%20Default-10B981?style=flat-square" alt="Codex CLI Read-Only by Default" />
   <img src="https://img.shields.io/badge/i18n-%E4%B8%AD%E6%96%87%20%2F%20English-EC4899?style=flat-square" alt="Bilingual Chinese & English" />
   <img src="https://img.shields.io/badge/Node.js-%E2%89%A524.9-0EA5E9?style=flat-square" alt="Node.js 24.9+" />
   <img src="https://img.shields.io/badge/Install-Zero--Compile-334155?style=flat-square" alt="Zero-Compile Install" />
@@ -41,7 +41,7 @@
 | --- | --- | --- | --- |
 | **Claude Auto Memory** | `读写` | `~/.claude/projects/<slug>/memory/` | 对齐 v2.1.x 路径编码与 Git worktree 主仓解析、嵌套 `metadata:` Frontmatter、共享 `.unified-memory.lock` 文件锁 + 原子写入、`MEMORY.md` 200 行 / 25 KB 截断预算、纯中文主题名安全编码 |
 | **`CLAUDE.md` & `.claude/rules/`** | `只读 + 懒加载` | Managed → User → Ancestor → Project → Local | 与 `dsh-agent-instructions` 运行时精准去重（`AGENTS.md`、裸 `CLAUDE.md`）、`@import` 递归展开、HTML 注释剥离、外部导入安全信任边界、`paths:` 与子目录 `CLAUDE.md` 按需注入 |
-| **OpenAI Codex CLI 记忆** | `严格只读` | `~/.codex/memories_v2/` 与 `memories/` | 启动注入 `memory_summary.md`，支持中文分词与双字召回的跨会话全文搜索（`rollout_summaries/`、`extensions/ad_hoc/`、`skills/` 与 v1 `MEMORY.md`），路径沙箱零写入 |
+| **OpenAI Codex CLI 记忆** | `默认只读` | `~/.codex/memories_v2/` 与 `memories/` | 启动注入 `memory_summary.md`，支持中文分词与双字召回的跨会话全文搜索（`rollout_summaries/`、`extensions/ad_hoc/`、`skills/` 与 v1 `MEMORY.md`），支持按需开启笔记追加 |
 | **原生 Web & 桌面端控制台** | `dsh.client` | 左侧边栏全局控制台 & 右侧会话上下文页 | 实时响应式中英双语切换（`zh` / `en`）、自动同步 `--dsw-*` 深浅色主题、四大管理标签页 + 活跃会话记忆追踪 |
 
 ---
@@ -110,13 +110,13 @@ flowchart LR
     end
 
     subgraph Plugin["unified-memory-dsh（Cordis v4 原生 Bundle）"]
-        HOST["宿主插件 (lib/index.js)\nagent/pre-step · tools/result · 9 个原生工具\n/memory 命令 · 内置技能 · Owner 鉴权 HTTP API"]
+        HOST["宿主插件 (lib/index.js)\nagent/pre-step · tools/result · 默认 9 个原生工具\n/memory 命令 · 内置技能 · Owner 鉴权 HTTP API"]
         UI["原生 Web/桌面端面板 (lib/client.js)\n左侧全局控制台（4 标签页）+ 右侧会话上下文页"]
     end
 
     CL <-->|"读写 / 原子落盘 + 文件锁"| HOST
     CR -->|"宿主精准去重 + 按需 paths:"| HOST
-    CX -->|"严格只读"| HOST
+    CX -->|"默认只读"| HOST
     HOST <-->|"GET/POST api/unified-memory/*"| UI
 ```
 
@@ -146,10 +146,12 @@ flowchart LR
 - **外部导入与软链默认拦截**：仓库级规则指向工作区外部的 `@import` 或规则符号链接默认阻止，仅在用户于 **规则与上下文** 面板手动批准（仅限 Owner HTTP 接口，对模型不可见）或只读复用 `~/.claude.json` 已批准记录后才放行。
 - **按需懒加载**：监听 `read`、`read_image`、`write`、`edit`、`apply_patch` 与 `str_replace_editor`（兼容 PTC 嵌套调用），命中的 `paths:` 规则和子目录 `CLAUDE.md` 在单会话内仅追加注入一次。
 
-### 3. OpenAI Codex CLI 记忆（`严格只读`）
+### 3. OpenAI Codex CLI 记忆（`默认只读`）
 - **v2 + v1 双代兼容**：优先读取 `~/.codex/memories_v2/` 并自动回退至 `~/.codex/memories/`，自动剔除 `memory_summary.md` 首行 `v1` 版本标记。
 - **中英双语全文检索**：内置中文全角标点切分与双字（bigram）回退匹配，精准召回 `rollout_summaries/`、`extensions/ad_hoc/`、`skills/` 与分块 v1 `MEMORY.md`。
-- **绝对只读路径沙箱**：硬拦截 `..`、`.git`、`.codex-baseline`、`raw_memories.md`、`*.sqlite`，对 `~/.codex/` 零写入。
+- **读取路径沙箱**：硬拦截 `..`、`.git`、`.codex-baseline`、`raw_memories.md`、`*.sqlite`，不改动 Codex 生成的文件。
+- **可选追加笔记**：在 Cordis 插件的 `config` 中设置 `codexNoteTarget: v1`（`memories/`）或 `codexNoteTarget: v2`（`memories_v2/`），重新加载插件。请按 Codex 实际读取的版本选择已存在的目录。默认值为 `"off"`。工具只能在该目录的 `extensions/ad_hoc/notes/` 新增 Markdown 文件。模型只提供正文，按工具说明在用户明确要求时调用。
+  - `pending_consolidation` 只表示已落盘。请启用 Codex 记忆生成，等待后续符合条件的会话整理。插件不会触发整理，也不保证召回或物理删除。此目录是 Codex 的内部实现，可能随版本变化。
 
 ### 4. 原生中英双语 Web & 桌面端控制台
 - **左侧边栏全局控制台**：
@@ -164,7 +166,7 @@ flowchart LR
 
 ## 工具、命令与技能
 
-### 9 个原生宿主工具（`ctx.tools`）
+### 原生宿主工具（`ctx.tools`）
 
 所有工具自动通过 `ctx.workingDirectory.ensure(...)` 感知当前会话工作区（Claude 记忆工具支持可选 `projectPath` 覆盖，`claude_rules_inspect` 支持可选 `workspacePath` 覆盖）；所有只读工具均声明 `isConcurrencySafe: () => true`，支持与读写工具安全并发调度。
 
@@ -179,6 +181,7 @@ flowchart LR
 | `codex_memory_summary` | 只读 | 读取 Codex `memory_summary.md` 全局摘要与代次状态（只读） |
 | `codex_memory_search` | 只读 | 中英双语关键词检索 Codex rollout、扩展笔记、技能与手册（只读） |
 | `codex_memory_read` | 只读 | 读取路径沙箱内的单个 Codex 记忆文件（只读） |
+| `codex_memory_add_note` | 可选追加 | 仅在用户明确要求时，为指定的一代 Codex 记忆新增一条笔记。 |
 
 ### Slash 命令与内置技能
 - **`/memory [status | list | rules | trust | reload]`** —— 仅日志记录、零 Token 与 KV-Cache 开销的交互命令，随时查看中英文状态、规则诊断、外部信任项或预约下轮重载基线。
@@ -194,6 +197,7 @@ flowchart LR
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `locale` | `"auto"` | 界面与注入横幅语言：`"auto"`、`"zh"` 或 `"en"`（兼容 `"zh-CN"` 并自动归一化为 `"zh"`） |
+| `codexNoteTarget` | `"off"` | 仅限宿主配置。指定 `"v1"` 或 `"v2"` 后重新加载插件，启用笔记追加工具。 |
 | `injectCodexSummaryOnStart` | `true` | 是否在基线上下文中注入 Codex `memory_summary.md` |
 | `codexSummaryMaxBytes` | `8192` | 启动注入 Codex `memory_summary.md` 的最大字节数 |
 | `injectCodexGlobalAgentsMd` | `false` | 是否同时注入 `~/.codex/AGENTS.md`（或 `AGENTS.override.md`） |
@@ -270,6 +274,6 @@ npm test
 ## 免责声明与开源协议
 
 - **独立社区项目**：`unified-memory-dsh` 为独立开源项目，与 DeepSeek、Anthropic 或 OpenAI 无隶属、背书或赞助关系；文中提及的产品名与商标归各自所有者所有。
-- **仅限本地明文文件互操作**：本插件仅读写用户本机硬盘上的明文 Markdown 记忆与规则文件（`~/.claude/projects/*/memory/`、`CLAUDE.md`、`.claude/rules/`、严格只读的 `~/.codex/memories*` 以及 `$DSH_HOME/storages/unified-memory/`），**绝不**读取或复用任何账号凭据、API Key、OAuth Token 或私有云端接口。
+- **仅限本地明文文件互操作**：本插件仅读写用户本机硬盘上的明文 Markdown 记忆与规则文件（`~/.claude/projects/*/memory/`、`CLAUDE.md`、`.claude/rules/`、默认只读的 `~/.codex/memories*` 以及 `$DSH_HOME/storages/unified-memory/`），**绝不**读取或复用任何账号凭据、API Key、OAuth Token 或私有云端接口。
 - **跨模型数据流提示**：被注入到 DeepSeek Harness 会话中的本地记忆会随对话上下文发送至当前配置的模型服务商。若你处于企业数据隔离或 DPA 合规约束环境下，请先确认跨工具共享本地笔记符合所在组织政策（可在配置中设 `injectCodexSummaryOnStart: false` 关闭 Codex 注入，或设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` 禁用 Claude 自动记忆注入）。
 - **开源协议**：基于 [MIT License](./LICENSE) 发布。

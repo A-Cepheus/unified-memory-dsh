@@ -19,7 +19,7 @@ Use this skill to inspect, diagnose, and manage the user's cross-ecosystem memor
    - Call \`codex_memory_summary\` to inspect active Codex generation (\`memories_v2\` vs \`memories\`, strictly read-only).
 3. **Editing & Searching:**
    - Use \`claude_memory_list\`, \`claude_memory_read\`, \`claude_memory_save\`, and \`claude_memory_delete\` for Claude Code Auto Memory (v2.1.x nested \`metadata:\` format).
-   - Use \`codex_memory_search\` and \`codex_memory_read\` for read-only Codex lookups. **Never modify anything under \`~/.codex/\`.**
+   - Use \`codex_memory_search\` and \`codex_memory_read\` for read-only Codex lookups. Never edit Codex files directly. Only on explicit user request, use \`codex_memory_add_note\` if available to submit one note for later consolidation.
    - Store memory notes in the user's language (Chinese or English) while keeping YAML frontmatter keys and \`type\` values (\`user | feedback | project | reference\`) in English.
 `;
 

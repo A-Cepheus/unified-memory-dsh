@@ -82,7 +82,7 @@ const EN_MESSAGES: CoreMessageCatalog = {
   claudeMemoryTruncatedNote: (includedLines, totalLines, includedKb, totalKb) =>
     `> [Truncated to ${includedLines}/${totalLines} lines, ${includedKb}/${totalKb} KB per Claude Code 200-line / 25 KB cap]`,
   codexReadOnlyNoticeLine:
-    '> Strictly read-only cross-repo summary from `~/.codex`. Never write to `~/.codex/`; use `codex_memory_search` for rollout summaries or extensions.',
+    '> Strictly read-only cross-repo summary from `~/.codex`. Never edit Codex files directly. Use `codex_memory_search` for rollout summaries or extensions.',
   codexSummaryTruncatedNote: (maxKb) =>
     `> [Codex global summary truncated to ${maxKb} KB; use \`codex_memory_search\` / \`codex_memory_read\` for deeper details]`,
   startupContextTruncatedNote: (maxKb) =>
@@ -150,7 +150,7 @@ const ZH_MESSAGES: CoreMessageCatalog = {
   claudeMemoryTruncatedNote: (includedLines, totalLines, includedKb, totalKb) =>
     `> [已按 Claude Code 200 行 / 25 KB 启动上限截断：显示 ${includedLines}/${totalLines} 行，${includedKb}/${totalKb} KB]`,
   codexReadOnlyNoticeLine:
-    '> 来自 `~/.codex` 的跨仓库只读摘要。严禁写入 `~/.codex/`；如需深入查阅历史 rollout 或扩展笔记，请调用 `codex_memory_search`。',
+    '> 来自 `~/.codex` 的跨仓库只读摘要。禁止直接编辑 Codex 文件。如需深入查阅历史 rollout 或扩展笔记，请调用 `codex_memory_search`。',
   codexSummaryTruncatedNote: (maxKb) =>
     `> [Codex 全局摘要已截断至 ${maxKb} KB；如需更多细节请使用 \`codex_memory_search\` / \`codex_memory_read\`]`,
   startupContextTruncatedNote: (maxKb) =>

@@ -16,9 +16,10 @@
 - **Lazy Rule Loading**: Observes file tool results (`read`, `write`, `edit`, `read_image`, `apply_patch`, `str_replace_editor`) to append matching `paths:` rules and subdirectory `CLAUDE.md` files once per session without busting prompt cache prefixes.
 - **Fail-Closed External Trust Boundary**: Repository rules referencing out-of-workspace `@import`s or rule symlinks remain blocked until explicitly approved by the user in the **Rules & Context** console tab (or already approved in `~/.claude.json`, read-only).
 
-### 3. OpenAI Codex CLI Memory (Strictly Read-Only)
+### 3. OpenAI Codex CLI Memory (Read-Only by Default)
 - Prefers `~/.codex/memories_v2/` with fallback to `~/.codex/memories/`.
-- Optionally injects a capped `memory_summary.md` snapshot at session start and provides CJK-friendly full-text search across `rollout_summaries/`, `extensions/ad_hoc/`, `skills/`, and v1 `MEMORY.md` with hard path-jail enforcement and zero writes to `~/.codex/`.
+- Optionally injects a capped `memory_summary.md` snapshot at session start and provides CJK-friendly full-text search across `rollout_summaries/`, `extensions/ad_hoc/`, `skills/`, and v1 `MEMORY.md` with hard path-jail enforcement and zero writes by default to `~/.codex/`.
+- Optional host setting `codexNoteTarget` (default `"off"`) enables `codex_memory_add_note` to append inputs under one generation’s `extensions/ad_hoc/notes/` for later Codex consolidation.
 
 ### 4. Prompt-Cache & Lifecycle Discipline
 - Injects baseline context once via producer-owned `source: { kind: 'unified-memory' }` messages (compatible with V4 JSONL session persistence & resume).
@@ -28,7 +29,7 @@
 
 ## Tools, Commands & UI
 
-- **9 Native Model Tools**: `claude_memory_status`, `claude_memory_list`, `claude_memory_read`, `claude_memory_save`, `claude_memory_delete`, `claude_rules_inspect`, `codex_memory_summary`, `codex_memory_search`, `codex_memory_read`.
+- **9 Default Model Tools**: `claude_memory_status`, `claude_memory_list`, `claude_memory_read`, `claude_memory_save`, `claude_memory_delete`, `claude_rules_inspect`, `codex_memory_summary`, `codex_memory_search`, `codex_memory_read`.
 - **Slash Command**: `/memory [status | list | rules | trust | reload]` (log-only, zero KV-cache impact).
 - **Bundled Skills**: `memory-manage` and `memory-dream` (bilingual triggers).
 - **Web & Desktop UI**:
@@ -37,4 +38,4 @@
 
 ## Privacy & Local-Only Guarantee
 
-All operations occur strictly on local plaintext Markdown files (`~/.claude/`, `CLAUDE.md`, `.claude/rules/`, read-only `~/.codex/`, and `$DSH_HOME/storages/unified-memory/`). Zero network calls, zero telemetry, zero credential reading.
+All operations occur strictly on local plaintext Markdown files (`~/.claude/`, `CLAUDE.md`, `.claude/rules/`, read-only by default `~/.codex/`, and `$DSH_HOME/storages/unified-memory/`). Zero network calls, zero telemetry, zero credential reading.

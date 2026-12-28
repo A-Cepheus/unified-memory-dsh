@@ -20,6 +20,7 @@ import {
   DSH_HOST_PROFILE,
   formatDshMemoryWarning,
 } from './constants.js';
+import { appendCodexNote, type CodexNoteTarget } from './codex-note.js';
 import { getMessages } from './i18n/index.js';
 import type { HostRuntime } from './runtime.js';
 
@@ -48,7 +49,11 @@ function toJsonObject(value: unknown): Record<string, never> {
   return JSON.parse(JSON.stringify(value)) as Record<string, never>;
 }
 
-export function registerHostTools(ctx: Context, runtime: HostRuntime): void {
+export function registerHostTools(
+  ctx: Context,
+  runtime: HostRuntime,
+  codexNoteTarget: CodexNoteTarget = 'off',
+): void {
   const register = (tool: ReturnType<typeof defineTool>) => {
     // Declare host: 'independent' for DSH 0.4.x so memory/rules tools stay callable
     // when a session targets a remote SSH execution host; harmlessly ignored on 0.2.x/0.3.x.
@@ -582,4 +587,34 @@ export function registerHostTools(ctx: Context, runtime: HostRuntime): void {
       },
     }),
   );
+
+  if (codexNoteTarget === 'v1' || codexNoteTarget === 'v2') {
+    register(
+      defineTool({
+        name: 'codex_memory_add_note',
+        description:
+          `Only on explicit user request, append a note for later Codex ${codexNoteTarget} consolidation. Never save secrets. This cannot confirm recall or erase history. | 仅在用户明确要求时追加一条 Codex 记忆笔记，等待后续整理。禁止保存密钥。`,
+        parameters: {
+          note: {
+            type: 'string',
+            required: true,
+            description: 'A concise fact, correction, or request to forget, in the user’s language (up to 8192 UTF-8 bytes including final newline).',
+          },
+        },
+        output: {
+          schema: { type: 'json' },
+          render: renderJsonText,
+        },
+        isConcurrencySafe: () => false,
+        presentCall: () => ({
+          card: 'generic',
+          kind: 'edit',
+          title: `Append Codex note (${codexNoteTarget})`,
+        }),
+        async execute(args) {
+          return appendCodexNote(runtime.codexHome, codexNoteTarget, args.note);
+        },
+      }),
+    );
+  }
 }
